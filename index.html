@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Waktu &amp; Qur'an</title>
+<meta name="theme-color" content="#0F3D3E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Waktu&Quran">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --teal-950:#0A2E2F;
+    --teal-900:#0F3D3E;
+    --teal-700:#175C5D;
+    --sage:#7FA99B;
+    --sage-soft:#C9DCD3;
+    --gold:#C9A227;
+    --gold-soft:#E7CE7C;
+    --cream:#F7F3E8;
+    --cream-dim:#EFE9D8;
+    --ink:#16221F;
+    --ink-soft:#4B5A56;
+    --danger:#B4562F;
+    --radius:18px;
+    --shadow: 0 12px 30px -12px rgba(10,46,47,0.35);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    background:var(--cream);
+    color:var(--ink);
+    font-family:'Plus Jakarta Sans', system-ui, sans-serif;
+    overscroll-behavior-y:none;
+  }
+  #app{
+    max-width:480px;
+    margin:0 auto;
+    min-height:100dvh;
+    display:flex;
+    flex-direction:column;
+    position:relative;
+    padding-bottom:78px;
+  }
+  /* ---------- pattern ---------- */
+  .pattern-bg{
+    position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none;
+  }
+  .pattern-bg svg{position:absolute; top:-40px; right:-60px; opacity:0.10;}
+
+  /* ---------- header ---------- */
+  header.top{
+    background: radial-gradient(120% 140% at 15% -10%, var(--teal-700) 0%, var(--teal-900) 55%, var(--teal-950) 100%);
+    color:var(--cream);
+    padding:22px 20px 26px;
+    position:relative;
+    overflow:hidden;
+    border-radius:0 0 28px 28px;
+  }
+  header.top .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--gold-soft);
+    display:flex; align-items:center; justify-content:space-between;
+  }
+  header.top .loc-btn{
+    background:rgba(255,255,255,0.08);
+    border:1px solid rgba(255,255,255,0.18);
+    color:var(--cream);
+    border-radius:999px;
+    padding:5px 11px;
+    font-family:'Plus Jakarta Sans',sans-serif;
+    font-size:11.5px;
+    display:flex; align-items:center; gap:5px;
+    cursor:pointer;
+  }
+  header.top h1{
+    font-size:26px;
+    margin:14px 0 2px;
+    font-weight:800;
+    letter-spacing:-0.01em;
+  }
+  header.top .sub{
+    font-size:13px;
+    color:var(--sage-soft);
+    margin-bottom:18px;
+  }
+  .countdown-card{
+    background:rgba(255,255,255,0.07);
+    backdrop-filter:blur(6px);
+    border:1px solid rgba(255,255,255,0.14);
+    border-radius:16px;
+    padding:16px 18px;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+  }
+  .countdown-card .cur-label{font-size:11px; color:var(--sage-soft); text-transform:uppercase; letter-spacing:.1em;}
+  .countdown-card .cur-name{font-size:20px; font-weight:700; margin-top:2px;}
+  .countdown-card .cur-time{
+    font-family:'JetBrains Mono',monospace;
+    font-size:28px;
+    font-weight:600;
+    color:var(--gold-soft);
+  }
+  .countdown-card .cur-remain{font-size:11px; color:var(--sage-soft); margin-top:4px;}
+
+  /* ---------- content ---------- */
+  main{flex:1; padding:18px 16px 0; position:relative; z-index:1;}
+  .section-label{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    color:var(--ink-soft);
+    margin:6px 4px 10px;
+  }
+
+  .prayer-grid{display:flex; flex-direction:column; gap:8px; margin-bottom:22px;}
+  .prayer-row{
+    display:flex; align-items:center; justify-content:space-between;
+    background:#fff;
+    border:1px solid var(--cream-dim);
+    border-radius:14px;
+    padding:12px 16px;
+    transition:.2s;
+  }
+  .prayer-row.active{
+    background:linear-gradient(90deg, var(--teal-900), var(--teal-700));
+    border-color:var(--teal-900);
+    color:var(--cream);
+    box-shadow:var(--shadow);
+  }
+  .prayer-row .p-left{display:flex; align-items:center; gap:12px;}
+  .prayer-row .p-icon{
+    width:34px; height:34px; border-radius:10px;
+    background:var(--cream-dim);
+    display:flex; align-items:center; justify-content:center;
+    font-size:16px;
+  }
+  .prayer-row.active .p-icon{background:rgba(255,255,255,0.14);}
+  .prayer-row .p-name{font-weight:700; font-size:14.5px;}
+  .prayer-row .p-name-ar{font-size:11px; color:var(--ink-soft); font-family:'Amiri',serif;}
+  .prayer-row.active .p-name-ar{color:var(--sage-soft);}
+  .prayer-row .p-time{
+    font-family:'JetBrains Mono',monospace;
+    font-weight:600; font-size:16px;
+  }
+
+  .date-strip{
+    display:flex; justify-content:space-between; align-items:center;
+    background:#fff; border:1px solid var(--cream-dim);
+    border-radius:14px; padding:12px 16px; margin-bottom:18px;
+  }
+  .date-strip .hijri{font-weight:700; font-size:14px;}
+  .date-strip .masehi{font-size:12px; color:var(--ink-soft);}
+
+  /* ---------- quran ---------- */
+  .search-wrap{position:relative; margin-bottom:14px;}
+  .search-wrap input{
+    width:100%; padding:12px 14px 12px 40px;
+    border-radius:12px; border:1px solid var(--cream-dim);
+    background:#fff; font-size:14px; font-family:inherit;
+    outline:none;
+  }
+  .search-wrap input:focus{border-color:var(--teal-700);}
+  .search-wrap .icon{position:absolute; left:13px; top:50%; transform:translateY(-50%); opacity:.5;}
+
+  .surah-list{display:flex; flex-direction:column; gap:7px;}
+  .surah-row{
+    display:flex; align-items:center; gap:12px;
+    background:#fff; border:1px solid var(--cream-dim);
+    border-radius:13px; padding:11px 14px; cursor:pointer;
+  }
+  .surah-row:active{background:var(--cream-dim);}
+  .surah-num{
+    width:32px; height:32px; border-radius:9px;
+    background:var(--teal-900); color:var(--gold-soft);
+    display:flex; align-items:center; justify-content:center;
+    font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:600;
+    flex-shrink:0;
+  }
+  .surah-info{flex:1; min-width:0;}
+  .surah-name-id{font-weight:700; font-size:14px;}
+  .surah-meta{font-size:11.5px; color:var(--ink-soft);}
+  .surah-name-ar{font-family:'Amiri',serif; font-size:19px; color:var(--teal-900); flex-shrink:0;}
+
+  /* surah detail */
+  .surah-header{
+    background:linear-gradient(135deg, var(--teal-900), var(--teal-700));
+    color:var(--cream); border-radius:16px; padding:20px; margin-bottom:16px; text-align:center;
+  }
+  .surah-header .ar{font-family:'Amiri',serif; font-size:30px; margin-bottom:4px;}
+  .surah-header .id{font-weight:700; font-size:16px;}
+  .surah-header .meta{font-size:11.5px; color:var(--sage-soft); margin-top:4px;}
+
+  .ayat-card{
+    background:#fff; border:1px solid var(--cream-dim); border-radius:14px;
+    padding:16px; margin-bottom:10px;
+  }
+  .ayat-card .no{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:24px; height:24px; border-radius:7px;
+    background:var(--cream-dim); color:var(--teal-900);
+    font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:700;
+    margin-bottom:10px;
+  }
+  .ayat-card .ar-text{
+    font-family:'Amiri',serif; font-size:24px; line-height:2; text-align:right;
+    direction:rtl; margin-bottom:10px; color:var(--ink);
+  }
+  .ayat-card .id-text{font-size:13.5px; color:var(--ink-soft); line-height:1.6;}
+
+  .back-btn{
+    display:inline-flex; align-items:center; gap:6px;
+    background:none; border:none; color:var(--teal-900);
+    font-family:inherit; font-weight:600; font-size:13.5px;
+    padding:8px 4px; margin-bottom:8px; cursor:pointer;
+  }
+
+  .loading, .empty{
+    text-align:center; color:var(--ink-soft); font-size:13px; padding:40px 10px;
+  }
+  .spinner{
+    width:22px; height:22px; border-radius:50%;
+    border:2.5px solid var(--cream-dim); border-top-color:var(--teal-700);
+    animation:spin 0.8s linear infinite; margin:0 auto 10px;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  /* ---------- bottom nav ---------- */
+  nav.bottom{
+    position:fixed; bottom:0; left:50%; transform:translateX(-50%);
+    width:100%; max-width:480px;
+    background:#fff; border-top:1px solid var(--cream-dim);
+    display:flex; padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+    z-index:10;
+  }
+  nav.bottom button{
+    flex:1; background:none; border:none; display:flex; flex-direction:column;
+    align-items:center; gap:3px; padding:6px 0; cursor:pointer;
+    color:var(--ink-soft); font-family:inherit; font-size:11px; font-weight:600;
+  }
+  nav.bottom button.active{color:var(--teal-900);}
+  nav.bottom button .dot{width:5px;height:5px;border-radius:50%;background:var(--gold); opacity:0; margin-top:1px;}
+  nav.bottom button.active .dot{opacity:1;}
+
+  .toast{
+    position:fixed; bottom:90px; left:50%; transform:translateX(-50%);
+    background:var(--teal-950); color:var(--cream); padding:10px 18px;
+    border-radius:999px; font-size:12.5px; z-index:50; opacity:0;
+    transition:opacity .25s; pointer-events:none;
+  }
+  .toast.show{opacity:1;}
+
+  ::-webkit-scrollbar{width:0;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header class="top">
+    <div class="pattern-bg">
+      <svg width="260" height="260" viewBox="0 0 100 100">
+        <g fill="none" stroke="#F7F3E8" stroke-width="0.6">
+          <path d="M50 5 L61 30 L88 30 L66 47 L75 73 L50 57 L25 73 L34 47 L12 30 L39 30 Z"/>
+          <circle cx="50" cy="50" r="44"/>
+          <circle cx="50" cy="50" r="34"/>
+        </g>
+      </svg>
+    </div>
+    <div class="eyebrow">
+      <span id="hijriTop">— H</span>
+      <button class="loc-btn" id="locBtn">📍 <span id="locLabel">Deteksi lokasi</span></button>
+    </div>
+    <div id="citySearchWrap" style="display:none; margin-top:10px; position:relative;">
+      <input id="citySearchInput" placeholder="Ketik nama kota, mis: Surabaya" style="width:100%; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.25); background:rgba(255,255,255,0.08); color:#F7F3E8; font-family:inherit; font-size:13px; outline:none;">
+      <div id="citySearchResults" style="margin-top:6px; display:flex; flex-direction:column; gap:5px;"></div>
+    </div>
+    <h1>Assalamu'alaikum</h1>
+    <div class="sub" id="dateSub">Memuat jadwal sholat…</div>
+    <div class="countdown-card">
+      <div>
+        <div class="cur-label">Sholat berikutnya</div>
+        <div class="cur-name" id="nextName">—</div>
+        <div class="cur-remain" id="nextRemain">menghitung…</div>
+      </div>
+      <div class="cur-time" id="nextTime">--:--</div>
+    </div>
+  </header>
+
+  <main id="mainContent"></main>
+
+  <nav class="bottom">
+    <button class="tab-btn active" data-tab="jadwal">
+      <span>🕌</span><span>Jadwal Sholat</span><span class="dot"></span>
+    </button>
+    <button class="tab-btn" data-tab="quran">
+      <span>📖</span><span>Al-Qur'an</span><span class="dot"></span>
+    </button>
+  </nav>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  const state = {
+    tab: 'jadwal',
+    coords: null,
+    cityLabel: null,
+    prayerTimes: null,
+    hijri: null,
+    surahList: [],
+    surahCache: {},
+    currentSurah: null,
+    quranSearch: ''
+  };
+
+  const $ = (sel, el) => (el||document).querySelector(sel);
+  const $$ = (sel, el) => Array.from((el||document).querySelectorAll(sel));
+  const mainEl = $('#mainContent');
+  const toastEl = $('#toast');
+
+  function toast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    setTimeout(()=>toastEl.classList.remove('show'), 2200);
+  }
+
+  // ---------------- PRAYER TIMES ----------------
+  const PRAYER_ORDER = [
+    ['Fajr','Subuh','الفجر','🌅'],
+    ['Sunrise','Terbit','الشروق','🌄'],
+    ['Dhuhr','Dzuhur','الظهر','☀️'],
+    ['Asr','Ashar','العصر','🌤️'],
+    ['Maghrib','Maghrib','المغرب','🌇'],
+    ['Isha','Isya','العشاء','🌙'],
+  ];
+
+  function detectLocation(){
+    $('#locLabel').textContent = 'Mendeteksi…';
+    if(!navigator.geolocation){
+      state.coords = {lat:-6.2088, lon:106.8456};
+      state.cityLabel = 'Jakarta (default)';
+      loadPrayerTimes();
+      showCitySearch();
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos=>{
+        state.coords = {lat:pos.coords.latitude, lon:pos.coords.longitude};
+        reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+        loadPrayerTimes();
+      },
+      err=>{
+        state.coords = {lat:-6.2088, lon:106.8456};
+        state.cityLabel = 'Jakarta (default)';
+        $('#locLabel').textContent = state.cityLabel;
+        loadPrayerTimes();
+        toast('Lokasi otomatis tidak tersedia — cari kota manual di bawah');
+        showCitySearch();
+      },
+      {timeout:8000}
+    );
+  }
+
+  function showCitySearch(){
+    const wrap = $('#citySearchWrap');
+    wrap.style.display = 'block';
+    const input = $('#citySearchInput');
+    let debounceTimer;
+    input.addEventListener('input', ()=>{
+      clearTimeout(debounceTimer);
+      const q = input.value.trim();
+      const resultsEl = $('#citySearchResults');
+      if(q.length < 3){ resultsEl.innerHTML=''; return; }
+      debounceTimer = setTimeout(()=>searchCity(q), 400);
+    });
+  }
+
+  async function searchCity(q){
+    const resultsEl = $('#citySearchResults');
+    resultsEl.innerHTML = `<div style="font-size:12px; color:var(--sage-soft); padding:4px;">Mencari…</div>`;
+    try{
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&countrycodes=id&limit=5`);
+      const d = await r.json();
+      if(!d.length){
+        resultsEl.innerHTML = `<div style="font-size:12px; color:var(--sage-soft); padding:4px;">Kota tidak ditemukan</div>`;
+        return;
+      }
+      resultsEl.innerHTML = '';
+      d.forEach(place=>{
+        const btn = document.createElement('button');
+        btn.textContent = place.display_name;
+        btn.style.cssText = 'text-align:left; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); color:#F7F3E8; border-radius:8px; padding:8px 10px; font-size:12px; font-family:inherit; cursor:pointer;';
+        btn.addEventListener('click', ()=>{
+          state.coords = {lat: parseFloat(place.lat), lon: parseFloat(place.lon)};
+          state.cityLabel = place.display_name.split(',')[0];
+          $('#locLabel').textContent = state.cityLabel;
+          $('#citySearchWrap').style.display = 'none';
+          $('#citySearchInput').value = '';
+          resultsEl.innerHTML = '';
+          loadPrayerTimes();
+          toast(`Lokasi diubah ke ${state.cityLabel}`);
+        });
+        resultsEl.appendChild(btn);
+      });
+    }catch(e){
+      resultsEl.innerHTML = `<div style="font-size:12px; color:var(--sage-soft); padding:4px;">Gagal mencari, coba lagi</div>`;
+    }
+  }
+
+  async function reverseGeocode(lat, lon){
+    try{
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=10`);
+      const d = await r.json();
+      const a = d.address || {};
+      const city = a.city || a.town || a.county || a.state || 'Lokasi Anda';
+      state.cityLabel = city;
+      $('#locLabel').textContent = city;
+    }catch(e){
+      $('#locLabel').textContent = 'Lokasi Anda';
+    }
+  }
+
+  async function loadPrayerTimes(){
+    if(!state.coords) return;
+    try{
+      const {lat, lon} = state.coords;
+      const today = new Date();
+      const dstr = `${String(today.getDate()).padStart(2,'0')}-${String(today.getMonth()+1).padStart(2,'0')}-${today.getFullYear()}`;
+      const url = `https://api.aladhan.com/v1/timings/${dstr}?latitude=${lat}&longitude=${lon}&method=20`;
+      const r = await fetch(url);
+      const d = await r.json();
+      state.prayerTimes = d.data.timings;
+      state.hijri = d.data.date.hijri;
+      renderHeader();
+      if(state.tab === 'jadwal') renderJadwal();
+    }catch(e){
+      $('#dateSub').textContent = 'Gagal memuat jadwal. Periksa koneksi internet.';
+    }
+  }
+
+  function renderHeader(){
+    if(!state.hijri) return;
+    const h = state.hijri;
+    $('#hijriTop').textContent = `${h.day} ${h.month.en} ${h.year} H`;
+    const today = new Date();
+    const opts = {weekday:'long', day:'numeric', month:'long', year:'numeric'};
+    $('#dateSub').textContent = today.toLocaleDateString('id-ID', opts);
+    updateCountdown();
+  }
+
+  function updateCountdown(){
+    if(!state.prayerTimes) return;
+    const t = state.prayerTimes;
+    const now = new Date();
+    const list = PRAYER_ORDER.filter(p=>p[0]!=='Sunrise').map(p=>{
+      const [h,m] = t[p[0]].split(':').map(Number);
+      const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0);
+      return {key:p[0], name:p[1], time:t[p[0]], dt};
+    });
+    let next = list.find(p => p.dt > now);
+    if(!next){
+      next = {...list[0]};
+      next.dt = new Date(next.dt.getTime() + 24*3600*1000);
+    }
+    $('#nextName').textContent = next.name;
+    $('#nextTime').textContent = next.time;
+    const diff = next.dt - now;
+    const hh = Math.floor(diff/3600000);
+    const mm = Math.floor((diff%3600000)/60000);
+    $('#nextRemain').textContent = `± ${hh > 0 ? hh+' jam ' : ''}${mm} menit lagi`;
+  }
+
+  function currentActiveKey(){
+    if(!state.prayerTimes) return null;
+    const t = state.prayerTimes;
+    const now = new Date();
+    const list = PRAYER_ORDER.map(p=>{
+      const [h,m] = t[p[0]].split(':').map(Number);
+      const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0);
+      return {key:p[0], dt};
+    });
+    let active = null;
+    for(const p of list){ if(p.dt <= now) active = p.key; }
+    return active;
+  }
+
+  function renderJadwal(){
+    if(!state.prayerTimes){
+      mainEl.innerHTML = `<div class="loading"><div class="spinner"></div>Memuat jadwal sholat…</div>`;
+      return;
+    }
+    const t = state.prayerTimes;
+    const activeKey = currentActiveKey();
+    const h = state.hijri;
+    let html = `<div class="section-label">Kalender</div>
+      <div class="date-strip">
+        <div>
+          <div class="hijri">${h.day} ${h.month.en} ${h.year} H</div>
+          <div class="masehi">${new Date().toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'})}</div>
+        </div>
+        <div style="text-align:right; font-size:11px; color:var(--ink-soft);">${state.cityLabel || ''}</div>
+      </div>
+      <div class="section-label">Jadwal Hari Ini</div>
+      <div class="prayer-grid">`;
+    PRAYER_ORDER.forEach(([key, id, ar, icon])=>{
+      const isActive = key === activeKey;
+      html += `<div class="prayer-row ${isActive?'active':''}">
+        <div class="p-left">
+          <div class="p-icon">${icon}</div>
+          <div>
+            <div class="p-name">${id}</div>
+            <div class="p-name-ar">${ar}</div>
+          </div>
+        </div>
+        <div class="p-time">${t[key]}</div>
+      </div>`;
+    });
+    html += `</div>`;
+    mainEl.innerHTML = html;
+  }
+
+  // ---------------- QURAN ----------------
+  async function loadSurahList(){
+    if(state.surahList.length) return;
+    mainEl.innerHTML = `<div class="loading"><div class="spinner"></div>Memuat daftar surat…</div>`;
+    try{
+      const r = await fetch('https://equran.id/api/v2/surat');
+      const d = await r.json();
+      state.surahList = d.data;
+      renderQuranList();
+    }catch(e){
+      mainEl.innerHTML = `<div class="empty">Gagal memuat daftar surat.<br>Periksa koneksi internet lalu coba lagi.</div>`;
+    }
+  }
+
+  function renderQuranList(){
+    const q = state.quranSearch.trim().toLowerCase();
+    const filtered = state.surahList.filter(s=>
+      !q || s.namaLatin.toLowerCase().includes(q) || String(s.nomor)===q || s.arti.toLowerCase().includes(q)
+    );
+    let html = `<div class="search-wrap">
+      <span class="icon">🔍</span>
+      <input id="quranSearchInput" placeholder="Cari nama surat…" value="${state.quranSearch}">
+    </div>
+    <div class="section-label">${filtered.length} Surat</div>
+    <div class="surah-list">`;
+    if(filtered.length===0){
+      html += `<div class="empty">Surat tidak ditemukan.</div>`;
+    }
+    filtered.forEach(s=>{
+      html += `<div class="surah-row" data-num="${s.nomor}">
+        <div class="surah-num">${s.nomor}</div>
+        <div class="surah-info">
+          <div class="surah-name-id">${s.namaLatin}</div>
+          <div class="surah-meta">${s.tempatTurun === 'Mekah' ? 'Makkiyah' : 'Madaniyah'} · ${s.jumlahAyat} ayat · ${s.arti}</div>
+        </div>
+        <div class="surah-name-ar">${s.nama}</div>
+      </div>`;
+    });
+    html += `</div>`;
+    mainEl.innerHTML = html;
+
+    const input = $('#quranSearchInput');
+    input.addEventListener('input', e=>{
+      state.quranSearch = e.target.value;
+      const pos = e.target.selectionStart;
+      renderQuranList();
+      const newInput = $('#quranSearchInput');
+      newInput.focus();
+      newInput.setSelectionRange(pos, pos);
+    });
+    $$('.surah-row').forEach(row=>{
+      row.addEventListener('click', ()=> openSurah(row.dataset.num));
+    });
+  }
+
+  async function openSurah(num){
+    mainEl.innerHTML = `<div class="loading"><div class="spinner"></div>Memuat surat…</div>`;
+    window.scrollTo(0,0);
+    try{
+      let data = state.surahCache[num];
+      if(!data){
+        const r = await fetch(`https://equran.id/api/v2/surat/${num}`);
+        const d = await r.json();
+        data = d.data;
+        state.surahCache[num] = data;
+      }
+      state.currentSurah = data;
+      renderSurahDetail(data);
+    }catch(e){
+      mainEl.innerHTML = `<div class="empty">Gagal memuat surat.<br><button class="back-btn" id="backErr">← Kembali</button></div>`;
+      $('#backErr').addEventListener('click', ()=>{ state.currentSurah=null; renderQuranList(); });
+    }
+  }
+
+  function renderSurahDetail(data){
+    let html = `<button class="back-btn" id="backToList">← Daftar Surat</button>
+      <div class="surah-header">
+        <div class="ar">${data.nama}</div>
+        <div class="id">${data.namaLatin} · ${data.arti}</div>
+        <div class="meta">${data.tempatTurun === 'Mekah' ? 'Makkiyah' : 'Madaniyah'} · ${data.jumlahAyat} ayat</div>
+      </div>`;
+    if(data.nomor !== 1 && data.nomor !== 9){
+      html += `<div class="ayat-card" style="text-align:center;">
+        <div class="ar-text" style="text-align:center;">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+        <div class="id-text">Dengan nama Allah Yang Maha Pengasih, Maha Penyayang.</div>
+      </div>`;
+    }
+    data.ayat.forEach(a=>{
+      html += `<div class="ayat-card">
+        <span class="no">${a.nomorAyat}</span>
+        <div class="ar-text">${a.teksArab}</div>
+        <div class="id-text">${a.teksIndonesia}</div>
+      </div>`;
+    });
+    mainEl.innerHTML = html;
+    $('#backToList').addEventListener('click', ()=>{
+      state.currentSurah = null;
+      renderQuranList();
+    });
+  }
+
+  // ---------------- TABS ----------------
+  function switchTab(tab){
+    state.tab = tab;
+    $$('.tab-btn').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
+    if(tab==='jadwal'){
+      renderJadwal();
+    } else {
+      if(state.currentSurah) renderSurahDetail(state.currentSurah);
+      else loadSurahList();
+    }
+  }
+
+  $$('.tab-btn').forEach(b=>{
+    b.addEventListener('click', ()=>switchTab(b.dataset.tab));
+  });
+
+  $('#locBtn').addEventListener('click', ()=>{
+    const wrap = $('#citySearchWrap');
+    if(wrap.style.display === 'block'){
+      wrap.style.display = 'none';
+    } else {
+      showCitySearch();
+      $('#citySearchInput').focus();
+    }
+  });
+
+  // register service worker for offline support + PWA installability
+  if('serviceWorker' in navigator){
+    window.addEventListener('load', ()=>{
+      navigator.serviceWorker.register('./sw.js').catch(()=>{});
+    });
+  }
+
+  // init
+  detectLocation();
+  renderJadwal();
+  setInterval(()=>{
+    updateCountdown();
+    if(state.tab==='jadwal') renderJadwal();
+  }, 30000);
+
+})();
+</script>
+</body>
+</html>
