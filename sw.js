@@ -1,4 +1,4 @@
-const CACHE_NAME = 'waktu-quran-v1';
+const CACHE_NAME = 'waktu-quran-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -26,7 +26,24 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  const url = new URL(req.url);
 
+  // App shell (own origin): cache-first for instant offline load
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          const resClone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, resClone)).catch(()=>{});
+          return res;
+        }).catch(() => caches.match('./index.html'));
+      })
+    );
+    return;
+  }
+
+  // External APIs (Quran text, fonts): network-first, fallback to cache when offline
   event.respondWith(
     fetch(req)
       .then((res) => {
@@ -34,6 +51,6 @@ self.addEventListener('fetch', (event) => {
         caches.open(CACHE_NAME).then((cache) => cache.put(req, resClone)).catch(()=>{});
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+      .catch(() => caches.match(req))
   );
 });
