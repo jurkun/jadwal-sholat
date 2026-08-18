@@ -261,6 +261,68 @@
   .toast.show{opacity:1;}
 
   ::-webkit-scrollbar{width:0;}
+
+  .bell-btn{
+    background:rgba(255,255,255,0.08);
+    border:1px solid rgba(255,255,255,0.18);
+    color:var(--cream);
+    border-radius:999px;
+    width:30px; height:30px;
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer; font-size:14px;
+  }
+  .bell-btn.on{background:var(--gold); color:var(--teal-950); border-color:var(--gold);}
+  .header-actions{display:flex; align-items:center; gap:8px;}
+
+  .continue-card{
+    background:linear-gradient(90deg, var(--teal-900), var(--teal-700));
+    color:var(--cream); border-radius:14px; padding:14px 16px;
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom:16px; cursor:pointer;
+  }
+  .continue-card .cc-label{font-size:10.5px; color:var(--sage-soft); text-transform:uppercase; letter-spacing:.08em;}
+  .continue-card .cc-title{font-weight:700; font-size:14.5px; margin-top:2px;}
+  .continue-card .cc-arrow{font-size:20px; color:var(--gold-soft);}
+
+  /* ---------- qibla ---------- */
+  .qibla-wrap{display:flex; flex-direction:column; align-items:center; padding:20px 0 10px;}
+  .qibla-deg{
+    font-family:'JetBrains Mono',monospace; font-size:15px; color:var(--ink-soft); margin-bottom:18px;
+  }
+  .qibla-compass{
+    position:relative; width:260px; height:260px; border-radius:50%;
+    background:#fff; border:1px solid var(--cream-dim); box-shadow:var(--shadow);
+    display:flex; align-items:center; justify-content:center; margin-bottom:20px;
+  }
+  .qibla-compass .ring{
+    position:absolute; inset:14px; border-radius:50%; border:1px dashed var(--cream-dim);
+  }
+  .qibla-compass .cardinal{
+    position:absolute; font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; color:var(--ink-soft);
+  }
+  .qibla-compass .n{top:10px; left:50%; transform:translateX(-50%); color:var(--danger);}
+  .qibla-compass .s{bottom:10px; left:50%; transform:translateX(-50%);}
+  .qibla-compass .e{right:10px; top:50%; transform:translateY(-50%);}
+  .qibla-compass .w{left:10px; top:50%; transform:translateY(-50%);}
+  .qibla-needle{
+    position:absolute; width:6px; height:96px; top:50%; left:50%;
+    transform-origin:50% 100%;
+    margin-left:-3px; margin-top:-96px;
+    transition:transform .15s ease-out;
+  }
+  .qibla-needle .stick{width:100%; height:100%; background:linear-gradient(to top, var(--cream-dim), var(--gold)); border-radius:4px;}
+  .qibla-kaaba{
+    position:absolute; top:50%; left:50%; width:26px; height:26px; margin:-13px 0 0 -13px;
+    background:var(--teal-950); border-radius:6px; display:flex; align-items:center; justify-content:center;
+    font-size:13px; z-index:2; border:2px solid var(--gold);
+  }
+  .qibla-status{
+    text-align:center; font-size:12.5px; color:var(--ink-soft); max-width:280px; line-height:1.5;
+  }
+  .qibla-enable-btn{
+    background:var(--teal-900); color:var(--cream); border:none; border-radius:12px;
+    padding:12px 22px; font-family:inherit; font-weight:700; font-size:13.5px; cursor:pointer; margin-top:14px;
+  }
 </style>
 </head>
 <body>
@@ -278,7 +340,10 @@
     </div>
     <div class="eyebrow">
       <span id="hijriTop">— H</span>
-      <button class="loc-btn" id="locBtn">📍 <span id="locLabel">Deteksi lokasi</span></button>
+      <div class="header-actions">
+        <button class="bell-btn" id="bellBtn" title="Notifikasi adzan">🔔</button>
+        <button class="loc-btn" id="locBtn">📍 <span id="locLabel">Deteksi lokasi</span></button>
+      </div>
     </div>
     <div id="citySearchWrap" style="display:none; margin-top:10px; position:relative;">
       <input id="citySearchInput" placeholder="Ketik nama kota, mis: Surabaya" style="width:100%; padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.25); background:rgba(255,255,255,0.08); color:#F7F3E8; font-family:inherit; font-size:13px; outline:none;">
@@ -305,6 +370,9 @@
     <button class="tab-btn" data-tab="quran">
       <span>📖</span><span>Al-Qur'an</span><span class="dot"></span>
     </button>
+    <button class="tab-btn" data-tab="qibla">
+      <span>🧭</span><span>Kiblat</span><span class="dot"></span>
+    </button>
   </nav>
 
   <div class="toast" id="toast"></div>
@@ -323,7 +391,11 @@
     surahList: [],
     surahCache: {},
     currentSurah: null,
-    quranSearch: ''
+    quranSearch: '',
+    notifOn: localStorage.getItem('notifOn') === '1',
+    notifiedToday: JSON.parse(localStorage.getItem('notifiedToday') || '{}'),
+    lastRead: JSON.parse(localStorage.getItem('lastRead') || 'null'),
+    compassStarted: false
   };
 
   const $ = (sel, el) => (el||document).querySelector(sel);
@@ -339,6 +411,7 @@
 
   // ---------------- PRAYER TIMES ----------------
   const PRAYER_ORDER = [
+    ['Imsak','Imsak','الإمساك','🌌'],
     ['Fajr','Subuh','الفجر','🌅'],
     ['Sunrise','Terbit','الشروق','🌄'],
     ['Dhuhr','Dzuhur','الظهر','☀️'],
@@ -346,6 +419,9 @@
     ['Maghrib','Maghrib','المغرب','🌇'],
     ['Isha','Isya','العشاء','🌙'],
   ];
+  // keys that trigger adzan notification (Imsak & Sunrise are not adzan)
+  const ADHAN_KEYS = ['Fajr','Dhuhr','Asr','Maghrib','Isha'];
+  const KAABA = {lat:21.4225, lon:39.8262};
 
   function detectLocation(){
     $('#locLabel').textContent = 'Mendeteksi…';
@@ -483,6 +559,63 @@
     $('#nextRemain').textContent = `± ${hh > 0 ? hh+' jam ' : ''}${mm} menit lagi`;
   }
 
+  // ---------------- NOTIFIKASI ADZAN ----------------
+  function updateBellUI(){
+    $('#bellBtn').classList.toggle('on', state.notifOn);
+  }
+
+  async function toggleNotif(){
+    if(!('Notification' in window)){
+      toast('Browser ini tidak mendukung notifikasi');
+      return;
+    }
+    if(!state.notifOn){
+      const perm = await Notification.requestPermission();
+      if(perm !== 'granted'){
+        toast('Izin notifikasi ditolak');
+        return;
+      }
+      state.notifOn = true;
+      localStorage.setItem('notifOn','1');
+      toast('Notifikasi adzan diaktifkan');
+    } else {
+      state.notifOn = false;
+      localStorage.setItem('notifOn','0');
+      toast('Notifikasi adzan dimatikan');
+    }
+    updateBellUI();
+  }
+
+  function todayKey(){
+    const d = new Date();
+    return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+  }
+
+  function checkAdhanNotif(){
+    if(!state.notifOn || !state.prayerTimes) return;
+    const tk = todayKey();
+    if(state.notifiedToday._day !== tk){
+      state.notifiedToday = {_day: tk};
+    }
+    const now = new Date();
+    const nowStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+    ADHAN_KEYS.forEach(key=>{
+      const time = state.prayerTimes[key];
+      if(time === nowStr && !state.notifiedToday[key]){
+        state.notifiedToday[key] = true;
+        localStorage.setItem('notifiedToday', JSON.stringify(state.notifiedToday));
+        const label = PRAYER_ORDER.find(p=>p[0]===key)[1];
+        try{
+          new Notification(`Waktu Sholat ${label}`, {
+            body: `Sudah masuk waktu ${label} — ${time}`,
+            icon: './icon-192.png',
+            tag: key+tk
+          });
+        }catch(e){}
+      }
+    });
+  }
+
   function currentActiveKey(){
     if(!state.prayerTimes) return null;
     const t = state.prayerTimes;
@@ -551,7 +684,17 @@
     const filtered = state.surahList.filter(s=>
       !q || s.namaLatin.toLowerCase().includes(q) || String(s.nomor)===q || s.arti.toLowerCase().includes(q)
     );
-    let html = `<div class="search-wrap">
+    let html = '';
+    if(state.lastRead){
+      html += `<div class="continue-card" id="continueCard">
+        <div>
+          <div class="cc-label">Lanjutkan Membaca</div>
+          <div class="cc-title">${state.lastRead.namaLatin} · Ayat ${state.lastRead.ayat}</div>
+        </div>
+        <div class="cc-arrow">→</div>
+      </div>`;
+    }
+    html += `<div class="search-wrap">
       <span class="icon">🔍</span>
       <input id="quranSearchInput" placeholder="Cari nama surat…" value="${state.quranSearch}">
     </div>
@@ -585,9 +728,13 @@
     $$('.surah-row').forEach(row=>{
       row.addEventListener('click', ()=> openSurah(row.dataset.num));
     });
+    const cc = $('#continueCard');
+    if(cc){
+      cc.addEventListener('click', ()=> openSurah(state.lastRead.nomor, state.lastRead.ayat));
+    }
   }
 
-  async function openSurah(num){
+  async function openSurah(num, jumpAyat){
     mainEl.innerHTML = `<div class="loading"><div class="spinner"></div>Memuat surat…</div>`;
     window.scrollTo(0,0);
     try{
@@ -599,14 +746,14 @@
         state.surahCache[num] = data;
       }
       state.currentSurah = data;
-      renderSurahDetail(data);
+      renderSurahDetail(data, jumpAyat);
     }catch(e){
       mainEl.innerHTML = `<div class="empty">Gagal memuat surat.<br><button class="back-btn" id="backErr">← Kembali</button></div>`;
       $('#backErr').addEventListener('click', ()=>{ state.currentSurah=null; renderQuranList(); });
     }
   }
 
-  function renderSurahDetail(data){
+  function renderSurahDetail(data, jumpAyat){
     let html = `<button class="back-btn" id="backToList">← Daftar Surat</button>
       <div class="surah-header">
         <div class="ar">${data.nama}</div>
@@ -620,7 +767,7 @@
       </div>`;
     }
     data.ayat.forEach(a=>{
-      html += `<div class="ayat-card">
+      html += `<div class="ayat-card" data-ayat="${a.nomorAyat}">
         <span class="no">${a.nomorAyat}</span>
         <div class="ar-text">${a.teksArab}</div>
         <div class="id-text">${a.teksIndonesia}</div>
@@ -631,6 +778,115 @@
       state.currentSurah = null;
       renderQuranList();
     });
+
+    if(jumpAyat){
+      const target = mainEl.querySelector(`.ayat-card[data-ayat="${jumpAyat}"]`);
+      if(target) setTimeout(()=>target.scrollIntoView({behavior:'smooth', block:'center'}), 50);
+    }
+
+    // track last-read ayat via scroll position
+    const cards = $$('.ayat-card[data-ayat]', mainEl);
+    if(cards.length){
+      const observer = new IntersectionObserver((entries)=>{
+        entries.forEach(entry=>{
+          if(entry.isIntersecting){
+            const ayatNo = parseInt(entry.target.dataset.ayat, 10);
+            state.lastRead = {
+              nomor: data.nomor,
+              namaLatin: data.namaLatin,
+              ayat: ayatNo
+            };
+            localStorage.setItem('lastRead', JSON.stringify(state.lastRead));
+          }
+        });
+      }, {root:null, threshold:0.6});
+      cards.forEach(c=>observer.observe(c));
+    }
+  }
+
+  // ---------------- KIBLAT ----------------
+  function qiblaBearing(lat, lon){
+    const toRad = d => d*Math.PI/180;
+    const toDeg = r => r*180/Math.PI;
+    const phi1 = toRad(lat), phi2 = toRad(KAABA.lat);
+    const dLon = toRad(KAABA.lon - lon);
+    const y = Math.sin(dLon) * Math.cos(phi2);
+    const x = Math.cos(phi1)*Math.sin(phi2) - Math.sin(phi1)*Math.cos(phi2)*Math.cos(dLon);
+    let brng = toDeg(Math.atan2(y, x));
+    return (brng + 360) % 360;
+  }
+
+  function renderQibla(){
+    if(!state.coords){
+      mainEl.innerHTML = `<div class="loading"><div class="spinner"></div>Menunggu lokasi…</div>`;
+      return;
+    }
+    const bearing = qiblaBearing(state.coords.lat, state.coords.lon);
+    mainEl.innerHTML = `
+      <div class="section-label">Arah Kiblat</div>
+      <div class="qibla-wrap">
+        <div class="qibla-deg">Kiblat: ${bearing.toFixed(1)}° dari Utara</div>
+        <div class="qibla-compass">
+          <div class="ring"></div>
+          <span class="cardinal n">U</span>
+          <span class="cardinal s">S</span>
+          <span class="cardinal e">T</span>
+          <span class="cardinal w">B</span>
+          <div class="qibla-needle" id="qiblaNeedle" style="transform:rotate(${bearing}deg);">
+            <div class="stick"></div>
+          </div>
+          <div class="qibla-kaaba">🕋</div>
+        </div>
+        <div class="qibla-status" id="qiblaStatus">
+          Arahkan bagian atas HP ke huruf <b>U</b> (Utara), lalu putar badan sampai jarum emas menunjuk ke simbol Ka'bah.
+        </div>
+        <button class="qibla-enable-btn" id="qiblaEnableBtn">Aktifkan Sensor Kompas</button>
+      </div>`;
+    $('#qiblaEnableBtn').addEventListener('click', enableCompass);
+  }
+
+  function enableCompass(){
+    if(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function'){
+      DeviceOrientationEvent.requestPermission().then(res=>{
+        if(res === 'granted') startCompass();
+        else toast('Izin sensor kompas ditolak');
+      }).catch(()=>toast('Sensor kompas tidak tersedia'));
+    } else {
+      startCompass();
+    }
+  }
+
+  function startCompass(){
+    if(state.compassStarted) return;
+    state.compassStarted = true;
+    $('#qiblaEnableBtn').style.display = 'none';
+    const bearing = qiblaBearing(state.coords.lat, state.coords.lon);
+    window.addEventListener('deviceorientationabsolute', h => handleHeading(h, bearing), true);
+    window.addEventListener('deviceorientation', h => handleHeading(h, bearing), true);
+    toast('Kompas aktif — putar HP secara mendatar');
+  }
+
+  function handleHeading(evt, bearing){
+    let heading = null;
+    if(typeof evt.webkitCompassHeading === 'number'){
+      heading = evt.webkitCompassHeading;
+    } else if(evt.alpha !== null){
+      heading = 360 - evt.alpha;
+    }
+    if(heading === null) return;
+    const needle = $('#qiblaNeedle');
+    if(!needle) return;
+    const rel = (bearing - heading + 360) % 360;
+    needle.style.transform = `rotate(${rel}deg)`;
+    const status = $('#qiblaStatus');
+    if(status){
+      const diff = Math.min(rel, 360-rel);
+      if(diff < 6){
+        status.innerHTML = `✅ <b>Sudah menghadap kiblat!</b>`;
+      } else {
+        status.innerHTML = `Putar badan ${rel < 180 ? 'ke kanan' : 'ke kiri'} sampai jarum emas menunjuk ke simbol Ka'bah.`;
+      }
+    }
   }
 
   // ---------------- TABS ----------------
@@ -639,9 +895,11 @@
     $$('.tab-btn').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
     if(tab==='jadwal'){
       renderJadwal();
-    } else {
+    } else if(tab==='quran'){
       if(state.currentSurah) renderSurahDetail(state.currentSurah);
       else loadSurahList();
+    } else if(tab==='qibla'){
+      renderQibla();
     }
   }
 
@@ -659,6 +917,9 @@
     }
   });
 
+  $('#bellBtn').addEventListener('click', toggleNotif);
+  updateBellUI();
+
   // register service worker for offline support + PWA installability
   if('serviceWorker' in navigator){
     window.addEventListener('load', ()=>{
@@ -671,8 +932,9 @@
   renderJadwal();
   setInterval(()=>{
     updateCountdown();
+    checkAdhanNotif();
     if(state.tab==='jadwal') renderJadwal();
-  }, 30000);
+  }, 20000);
 
 })();
 </script>
