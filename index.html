@@ -379,6 +379,79 @@
 </div>
 
 <script>
+// ---------------- OFFLINE PRAYER TIME CALCULATOR ----------------
+// Standard astronomical calculation (based on the widely-used PrayTimes.org method)
+// Works fully offline once latitude/longitude are known.
+const PrayCalc = (function(){
+  const DtR = d => d * Math.PI / 180;
+  const RtD = r => r * 180 / Math.PI;
+  const fixHour = h => { h = h - 24*Math.floor(h/24); return h; };
+
+  function julianDate(y, m, d){
+    if(m <= 2){ y -= 1; m += 12; }
+    const A = Math.floor(y/100);
+    const B = 2 - A + Math.floor(A/4);
+    return Math.floor(365.25*(y+4716)) + Math.floor(30.6001*(m+1)) + d + B - 1524.5;
+  }
+  function sunPosition(jd){
+    const D = jd - 2451545.0;
+    const g = fixHour(357.529 + 0.98560028*D) ;
+    const q = fixHour(280.459 + 0.98564736*D);
+    const L = fixHour(q + 1.915*Math.sin(DtR(g)) + 0.020*Math.sin(DtR(2*g)));
+    const e = 23.439 - 0.00000036*D;
+    let RA = RtD(Math.atan2(Math.cos(DtR(e))*Math.sin(DtR(L)), Math.cos(DtR(L)))) / 15;
+    RA = fixHour(RA);
+    const eqt = q/15 - RA;
+    const decl = RtD(Math.asin(Math.sin(DtR(e))*Math.sin(DtR(L))));
+    return {declination: decl, equation: eqt};
+  }
+  function sunAngleTime(angle, jDate, lat, lon, time, ccw){
+    const decl = sunPosition(jDate + time).declination;
+    const noon = midDay(jDate, lon, time);
+    const t = (1/15) * RtD(Math.acos((-Math.sin(DtR(angle)) - Math.sin(DtR(decl))*Math.sin(DtR(lat))) /
+      (Math.cos(DtR(decl))*Math.cos(DtR(lat)))));
+    return noon + (ccw ? -t : t);
+  }
+  function midDay(jDate, lon, time){
+    const eqt = sunPosition(jDate + time).equation;
+    return fixHour(12 - eqt) - lon/15;
+  }
+  function asrTime(factor, jDate, lat, lon, time){
+    const decl = sunPosition(jDate + time).declination;
+    const angle = -RtD(Math.atan(1 / (factor + Math.tan(DtR(Math.abs(lat-decl))))));
+    return sunAngleTime(angle, jDate, lat, lon, time, false);
+  }
+  function timeToStr(t){
+    if(isNaN(t)) return '--:--';
+    t = fixHour(t + 0.5/60);
+    const h = Math.floor(t);
+    const m = Math.floor((t-h)*60);
+    return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+  }
+
+  // Kemenag RI-like parameters: Fajr 20°, Isha 18°, Asr Syafi'i (factor 1)
+  function getTimes(date, lat, lon, tzOffsetHours, fajrAngle=20, ishaAngle=18){
+    const jDate = julianDate(date.getFullYear(), date.getMonth()+1, date.getDate()) - lon/(15*24);
+    const noonFrac = 0.5;
+    let times = {
+      imsak: sunAngleTime(fajrAngle+2, jDate, lat, lon, noonFrac, true),
+      fajr: sunAngleTime(fajrAngle, jDate, lat, lon, noonFrac, true),
+      sunrise: sunAngleTime(0.833, jDate, lat, lon, noonFrac, true),
+      dhuhr: midDay(jDate, lon, noonFrac),
+      asr: asrTime(1, jDate, lat, lon, noonFrac),
+      maghrib: sunAngleTime(0.833, jDate, lat, lon, noonFrac, false),
+      isha: sunAngleTime(ishaAngle, jDate, lat, lon, noonFrac, false)
+    };
+    Object.keys(times).forEach(k=>{ times[k] = times[k] + tzOffsetHours; });
+    const out = {};
+    Object.keys(times).forEach(k=>{ out[k] = timeToStr(times[k]); });
+    return out;
+  }
+
+  return { getTimes };
+})();
+</script>
+<script>
 (function(){
   "use strict";
 
@@ -425,9 +498,19 @@
 
   function detectLocation(){
     $('#locLabel').textContent = 'Mendeteksi…';
+    const cached = localStorage.getItem('lastCoords');
+    if(!navigator.onLine && cached){
+      state.coords = JSON.parse(cached);
+      state.cityLabel = localStorage.getItem('lastCityLabel') || 'Lokasi tersimpan';
+      $('#locLabel').textContent = state.cityLabel;
+      loadPrayerTimes();
+      toast('Mode offline — pakai lokasi terakhir tersimpan');
+      return;
+    }
     if(!navigator.geolocation){
-      state.coords = {lat:-6.2088, lon:106.8456};
-      state.cityLabel = 'Jakarta (default)';
+      state.coords = cached ? JSON.parse(cached) : {lat:-6.2088, lon:106.8456};
+      state.cityLabel = localStorage.getItem('lastCityLabel') || 'Jakarta (default)';
+      $('#locLabel').textContent = state.cityLabel;
       loadPrayerTimes();
       showCitySearch();
       return;
@@ -439,11 +522,11 @@
         loadPrayerTimes();
       },
       err=>{
-        state.coords = {lat:-6.2088, lon:106.8456};
-        state.cityLabel = 'Jakarta (default)';
+        state.coords = cached ? JSON.parse(cached) : {lat:-6.2088, lon:106.8456};
+        state.cityLabel = localStorage.getItem('lastCityLabel') || 'Jakarta (default)';
         $('#locLabel').textContent = state.cityLabel;
         loadPrayerTimes();
-        toast('Lokasi otomatis tidak tersedia — cari kota manual di bawah');
+        toast(cached ? 'Pakai lokasi terakhir tersimpan' : 'Lokasi otomatis tidak tersedia — cari kota manual di bawah');
         showCitySearch();
       },
       {timeout:8000}
@@ -509,8 +592,43 @@
     }
   }
 
+  function hijriApprox(date){
+    // simple offline Hijri approximation (Kuwaiti algorithm) - used only when API unreachable
+    const jd = Math.floor((date.getTime()/86400000) + 2440587.5);
+    let l = jd - 1948440 + 10632;
+    const n = Math.floor((l-1)/10631);
+    l = l - 10631*n + 354;
+    const j = (Math.floor((10985-l)/5316))*(Math.floor((50*l)/17719)) + (Math.floor(l/5670))*(Math.floor((43*l)/15238));
+    l = l - (Math.floor((30-j)/15))*(Math.floor((17719*j)/50)) - (Math.floor(j/16))*(Math.floor((15238*j)/43)) + 29;
+    const month = Math.floor((24*l)/709);
+    const day = l - Math.floor((709*month)/24);
+    const year = 30*n + j - 30;
+    const names = ['Muharram','Safar',"Rabi' al-awwal","Rabi' al-thani",'Jumada al-awwal','Jumada al-thani','Rajab',"Sha'ban",'Ramadan','Shawwal',"Dhu al-Qi'dah","Dhu al-Hijjah"];
+    return {day: day, month:{en:names[month-1]||''}, year: year};
+  }
+
+  function computeLocalPrayerTimes(){
+    if(!state.coords) return;
+    const now = new Date();
+    const tzOffset = -now.getTimezoneOffset()/60;
+    const t = PrayCalc.getTimes(now, state.coords.lat, state.coords.lon, tzOffset);
+    state.prayerTimes = {
+      Imsak: t.imsak, Fajr: t.fajr, Sunrise: t.sunrise, Dhuhr: t.dhuhr,
+      Asr: t.asr, Maghrib: t.maghrib, Isha: t.isha
+    };
+    if(!state.hijri) state.hijri = hijriApprox(now);
+    renderHeader();
+    if(state.tab === 'jadwal') renderJadwal();
+  }
+
   async function loadPrayerTimes(){
     if(!state.coords) return;
+    localStorage.setItem('lastCoords', JSON.stringify(state.coords));
+    if(state.cityLabel) localStorage.setItem('lastCityLabel', state.cityLabel);
+    // 1) instantly compute offline so the app works with zero internet
+    computeLocalPrayerTimes();
+    // 2) try to refine with Aladhan API (Kemenag-aligned) when online; silently keep local calc if offline
+    if(!navigator.onLine){ return; }
     try{
       const {lat, lon} = state.coords;
       const today = new Date();
@@ -523,7 +641,7 @@
       renderHeader();
       if(state.tab === 'jadwal') renderJadwal();
     }catch(e){
-      $('#dateSub').textContent = 'Gagal memuat jadwal. Periksa koneksi internet.';
+      // offline or API unreachable — local calculation above already rendered, so no action needed
     }
   }
 
@@ -667,15 +785,25 @@
 
   // ---------------- QURAN ----------------
   async function loadSurahList(){
-    if(state.surahList.length) return;
-    mainEl.innerHTML = `<div class="loading"><div class="spinner"></div>Memuat daftar surat…</div>`;
+    if(state.surahList.length){ renderQuranList(); return; }
+    const cached = localStorage.getItem('surahList');
+    if(cached){
+      state.surahList = JSON.parse(cached);
+      renderQuranList();
+      if(!navigator.onLine) return;
+    } else {
+      mainEl.innerHTML = `<div class="loading"><div class="spinner"></div>Memuat daftar surat…</div>`;
+    }
     try{
       const r = await fetch('https://equran.id/api/v2/surat');
       const d = await r.json();
       state.surahList = d.data;
+      localStorage.setItem('surahList', JSON.stringify(d.data));
       renderQuranList();
     }catch(e){
-      mainEl.innerHTML = `<div class="empty">Gagal memuat daftar surat.<br>Periksa koneksi internet lalu coba lagi.</div>`;
+      if(!state.surahList.length){
+        mainEl.innerHTML = `<div class="empty">Belum ada data tersimpan &amp; tidak ada koneksi internet.<br>Sambungkan internet minimal sekali untuk memuat daftar surat.</div>`;
+      }
     }
   }
 
@@ -735,22 +863,41 @@
   }
 
   async function openSurah(num, jumpAyat){
+    let data = state.surahCache[num];
+    if(!data){
+      const cached = localStorage.getItem('surah_'+num);
+      if(cached) data = JSON.parse(cached);
+    }
+    if(data){
+      state.surahCache[num] = data;
+      state.currentSurah = data;
+      renderSurahDetail(data, jumpAyat);
+      if(navigator.onLine) refreshSurahInBackground(num);
+      return;
+    }
     mainEl.innerHTML = `<div class="loading"><div class="spinner"></div>Memuat surat…</div>`;
     window.scrollTo(0,0);
     try{
-      let data = state.surahCache[num];
-      if(!data){
-        const r = await fetch(`https://equran.id/api/v2/surat/${num}`);
-        const d = await r.json();
-        data = d.data;
-        state.surahCache[num] = data;
-      }
+      const r = await fetch(`https://equran.id/api/v2/surat/${num}`);
+      const d = await r.json();
+      data = d.data;
+      state.surahCache[num] = data;
+      localStorage.setItem('surah_'+num, JSON.stringify(data));
       state.currentSurah = data;
       renderSurahDetail(data, jumpAyat);
     }catch(e){
-      mainEl.innerHTML = `<div class="empty">Gagal memuat surat.<br><button class="back-btn" id="backErr">← Kembali</button></div>`;
+      mainEl.innerHTML = `<div class="empty">Surat ini belum pernah dibuka &amp; tidak ada koneksi internet.<br>Sambungkan internet minimal sekali untuk membuka surat ini.<br><button class="back-btn" id="backErr">← Kembali</button></div>`;
       $('#backErr').addEventListener('click', ()=>{ state.currentSurah=null; renderQuranList(); });
     }
+  }
+
+  async function refreshSurahInBackground(num){
+    try{
+      const r = await fetch(`https://equran.id/api/v2/surat/${num}`);
+      const d = await r.json();
+      state.surahCache[num] = d.data;
+      localStorage.setItem('surah_'+num, JSON.stringify(d.data));
+    }catch(e){}
   }
 
   function renderSurahDetail(data, jumpAyat){
@@ -919,6 +1066,10 @@
 
   $('#bellBtn').addEventListener('click', toggleNotif);
   updateBellUI();
+
+  // ---------------- ONLINE / OFFLINE STATUS ----------------
+  window.addEventListener('online', ()=>{ toast('Kembali online'); loadPrayerTimes(); });
+  window.addEventListener('offline', ()=>{ toast('Mode offline — pakai data tersimpan'); });
 
   // register service worker for offline support + PWA installability
   if('serviceWorker' in navigator){
